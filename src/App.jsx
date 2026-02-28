@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import * as Ably from "ably";
 
-const ABLY_KEY = import.meta.env.VITE_ABLY_KEY;
+const ABLY_KEY = "5QV0lg.5InNIA:w1Ol-CHMz2Odx7XuCOyLbWMW8E3z2XZ253caP1SyOEg";
 const AVATARS = ["🦊","🐺","🐻","🦁","🐯","🐸","🐙","🦄","🦋","🐉","🤖","👾","🎭","🎪","🔮"];
 const COLORS = ["#FF6B6B","#4ECDC4","#45B7D1","#96CEB4","#FFEAA7","#DDA0DD","#98D8C8","#F7DC6F","#BB8FCE","#85C1E9"];
 
@@ -158,6 +158,15 @@ const CSS = `
   .game-card.proposed{border-color:#f59e0b;box-shadow:0 0 20px rgba(245,158,11,0.3);}
   .bs-cell{width:28px;height:28px;border:1px solid #1e3a5f;cursor:pointer;transition:all 0.15s;display:flex;align-items:center;justify-content:center;font-size:14px;}
   .bs-cell:hover{background:#1e3a5f;}
+  @media(max-width:600px){
+    .bs-cell{width:22px;height:22px;font-size:10px;}
+    .game-card{padding:14px 10px;}
+    .sidebar-desktop{display:none!important;}
+    .chat-fab{display:flex!important;}
+  }
+  .chat-fab{display:none;position:fixed;bottom:16px;right:16px;z-index:200;width:48px;height:48px;border-radius:50%;background:#7c3aed;border:none;color:white;font-size:20px;cursor:pointer;align-items:center;justify-content:center;box-shadow:0 4px 20px rgba(124,58,237,0.5);}
+  .chat-overlay{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,0.6);display:flex;align-items:flex-end;}
+  .chat-sheet{width:100%;max-height:70vh;background:#0a0a16;border-radius:16px 16px 0 0;display:flex;flex-direction:column;border-top:1px solid #2a2a4a;}
 `;
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -178,6 +187,7 @@ export default function App() {
   const [rematchVotes, setRematchVotes] = useState({});
   const [error, setError]             = useState("");
   const [proposal, setProposal]       = useState(null); // {game, fromId, fromName}
+  const [showChat, setShowChat]       = useState(true);
   // Battleship local state
   const [bsPhase, setBsPhase]         = useState("place"); // place | wait | battle
   const [myGrid, setMyGrid]           = useState(()=>emptyBSGrid());
@@ -469,8 +479,8 @@ export default function App() {
   const sendChat=()=>{
     if(!chatInput.trim())return;
     const msg={id:Date.now(),sender:username,avatar,color,text:chatInput.trim(),time:new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})};
+    // Only publish — the subscription handler adds it for ALL clients including sender
     channelRef.current?.publish("chat",msg);
-    setMessages(prev=>[...prev,msg]);
     setChatInput("");
   };
 
@@ -617,7 +627,7 @@ export default function App() {
         <style>{CSS}</style>
 
         {/* Header */}
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 18px",borderBottom:"1px solid #1e1e3a",background:"#0a0a16",flexShrink:0}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"8px 12px",borderBottom:"1px solid #1e1e3a",background:"#0a0a16",flexShrink:0,flexWrap:"wrap",gap:6}}>
           <div style={{color:"#a78bfa",letterSpacing:3,fontSize:14,fontWeight:"bold"}}>DUEL ARENA</div>
           <div style={{display:"flex",gap:8,alignItems:"center"}}>
             <span style={{background:"#1a1a2e",border:"1px solid #2a2a4a",color:"#666",padding:"3px 10px",borderRadius:6,fontSize:11,letterSpacing:2}}>{roomCode}</span>
@@ -631,6 +641,10 @@ export default function App() {
               </div>
             ))}
             <button className="btn btn-sm btn-ghost" onClick={()=>setScreen("lobby")} style={{marginLeft:4,padding:"4px 10px",fontSize:10}}>LOBBY</button>
+            <button onClick={()=>setShowChat(v=>!v)} style={{background: showChat?"#1a1a3a":"#111125",border:`1px solid ${showChat?"#7c3aed":"#333"}`,color: showChat?"#a78bfa":"#555",padding:"4px 10px",borderRadius:6,fontFamily:"'Courier New',monospace",fontSize:10,cursor:"pointer",letterSpacing:1,marginLeft:2}}>
+              {showChat?"✕ CHAT":"💬 CHAT"}
+              {!showChat&&messages.length>0&&<span style={{marginLeft:4,background:"#7c3aed",color:"white",borderRadius:"50%",width:14,height:14,display:"inline-flex",alignItems:"center",justifyContent:"center",fontSize:9}}>{messages.length}</span>}
+            </button>
           </div>
         </div>
 
@@ -643,9 +657,9 @@ export default function App() {
           </div>
         )}
 
-        <div style={{display:"flex",flex:1,overflow:"hidden",minHeight:0}}>
+        <div style={{display:"flex",flex:1,overflow:"hidden",minHeight:0,flexDirection:"row"}}>
           {/* Main game area */}
-          <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:16,gap:12,overflow:"auto"}}>
+          <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-start",padding:12,gap:10,overflow:"auto",paddingTop:16}}>
 
             {/* Turn indicator */}
             {roomState.game!=="battleship"&&(
@@ -668,24 +682,24 @@ export default function App() {
 
             {/* ── CONNECT FOUR ── */}
             {roomState.game==="connect4"&&(
-              <div style={{background:"#1a1a8a",borderRadius:12,padding:10,boxShadow:"0 16px 50px rgba(0,0,150,0.4)"}}>
-                <div style={{display:"flex",gap:4,marginBottom:4}}>
+              <div style={{background:"#1a1a8a",borderRadius:12,padding:8,boxShadow:"0 16px 50px rgba(0,0,150,0.4)",maxWidth:"100%",overflowX:"auto"}}>
+                <div style={{display:"flex",gap:3,marginBottom:3}}>
                   {Array(C4_COLS).fill(null).map((_,col)=>(
-                    <div key={col} style={{width:52,textAlign:"center",cursor:isMyTurn&&!winner?"pointer":"default"}}
+                    <div key={col} style={{width:44,textAlign:"center",cursor:isMyTurn&&!winner?"pointer":"default"}}
                       onMouseEnter={()=>isMyTurn&&!winner&&setHoveredCol(col)}
                       onMouseLeave={()=>setHoveredCol(null)}
                       onClick={()=>dropC4(col)}>
-                      <span style={{color:isMyTurn&&hoveredCol===col&&!winner?(myPlayerIndex===0?p1c:p2c):"transparent",fontSize:14}}>▼</span>
+                      <span style={{color:isMyTurn&&hoveredCol===col&&!winner?(myPlayerIndex===0?p1c:p2c):"transparent",fontSize:12}}>▼</span>
                     </div>
                   ))}
                 </div>
                 {roomState.board.map((row,r)=>(
-                  <div key={r} style={{display:"flex",gap:4,marginBottom:4}}>
+                  <div key={r} style={{display:"flex",gap:3,marginBottom:3}}>
                     {row.map((cell,c)=>{
                       const iw=isWinCell(r,c);
                       const cc=cell===1?p1c:cell===2?p2c:null;
                       return(
-                        <div key={c} style={{width:52,height:52,borderRadius:"50%",background:"#0d1075",position:"relative",overflow:"hidden",cursor:isMyTurn&&!winner?"pointer":"default"}} onClick={()=>dropC4(c)}>
+                        <div key={c} style={{width:44,height:44,borderRadius:"50%",background:"#0d1075",position:"relative",overflow:"hidden",cursor:isMyTurn&&!winner?"pointer":"default"}} onClick={()=>dropC4(c)}>
                           {cell&&<div style={{position:"absolute",inset:3,borderRadius:"50%",background:cc,boxShadow:`inset 0 -4px 8px rgba(0,0,0,0.4),0 0 ${iw?"18px":"6px"} ${cc}`,animation:iw?"winPulse 0.5s infinite":"dropIn 0.2s ease"}}/>}
                           {!cell&&isMyTurn&&!winner&&hoveredCol===c&&<div style={{position:"absolute",inset:3,borderRadius:"50%",background:myPlayerIndex===0?p1c:p2c,opacity:0.3}}/>}
                         </div>
@@ -735,8 +749,10 @@ export default function App() {
                   const cc=cell===1?p1c:cell===2?p2c:null;
                   return(
                     <div key={idx} onClick={()=>placeTTT(idx)} style={{
-                      width:100,height:100,background:"#111125",border:`2px solid ${iw?cc:"#2a2a4a"}`,borderRadius:12,
-                      display:"flex",alignItems:"center",justifyContent:"center",fontSize:44,
+                      width:"min(100px, 28vw)",height:"min(100px, 28vw)",background:"#111125",
+                      border:`2px solid ${iw?cc:"#2a2a4a"}`,borderRadius:12,
+                      display:"flex",alignItems:"center",justifyContent:"center",
+                      fontSize:"min(44px, 12vw)",
                       cursor:isMyTurn&&!winner&&!cell?"pointer":"default",
                       boxShadow:iw?`0 0 20px ${cc}40`:"none",
                       animation:iw?"winPulse 0.5s infinite":"none",
@@ -862,46 +878,98 @@ export default function App() {
             )}
           </div>
 
-          {/* Sidebar */}
-          <div style={{width:260,borderLeft:"1px solid #1e1e3a",display:"flex",flexDirection:"column",background:"#0a0a16",flexShrink:0}}>
-            {/* Scoreboard */}
-            <div style={{padding:14,borderBottom:"1px solid #1e1e3a"}}>
-              <div style={{color:"#444",fontSize:10,letterSpacing:2,marginBottom:10}}>SCOREBOARD</div>
-              {roomState.players.map((p,i)=>(
-                <div key={p.id} style={{display:"flex",alignItems:"center",gap:8,marginBottom:8,padding:"7px 9px",background:"#111125",borderRadius:8,border:`1px solid ${p.color}25`}}>
-                  <span style={{fontSize:20}}>{p.avatar}</span>
-                  <div style={{flex:1}}>
-                    <div style={{color:p.color,fontSize:12,fontWeight:"bold"}}>{p.name}{p.id===myId?" ·YOU":""}</div>
-                    <div style={{color:"#444",fontSize:10}}>P{i+1}</div>
+          {/* Sidebar — collapsible, mobile-aware */}
+          <div className="sidebar-desktop" style={{
+            width: showChat ? 260 : 0,
+            minWidth: showChat ? 260 : 0,
+            borderLeft: showChat ? "1px solid #1e1e3a" : "none",
+            display:"flex", flexDirection:"column",
+            background:"#0a0a16", flexShrink:0,
+            overflow:"hidden",
+            transition:"width 0.25s ease, min-width 0.25s ease",
+            position:"relative",
+          }}>
+            {showChat && (<>
+              {/* Scoreboard */}
+              <div style={{padding:14,borderBottom:"1px solid #1e1e3a",flexShrink:0}}>
+                <div style={{color:"#444",fontSize:10,letterSpacing:2,marginBottom:10}}>SCOREBOARD</div>
+                {roomState.players.map((p,i)=>(
+                  <div key={p.id} style={{display:"flex",alignItems:"center",gap:8,marginBottom:8,padding:"7px 9px",background:"#111125",borderRadius:8,border:`1px solid ${p.color}25`}}>
+                    <span style={{fontSize:18}}>{p.avatar}</span>
+                    <div style={{flex:1,minWidth:0}}>
+                      <div style={{color:p.color,fontSize:11,fontWeight:"bold",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{p.name}{p.id===myId?" · YOU":""}</div>
+                      <div style={{color:"#444",fontSize:10}}>P{i+1}</div>
+                    </div>
+                    <div style={{color:p.color,fontSize:18,fontWeight:"bold",flexShrink:0}}>{p.score}</div>
                   </div>
-                  <div style={{color:p.color,fontSize:20,fontWeight:"bold"}}>{p.score}</div>
+                ))}
+              </div>
+              {/* Chat */}
+              <div style={{flex:1,display:"flex",flexDirection:"column",minHeight:0}}>
+                <div style={{padding:"10px 14px 6px",color:"#444",fontSize:10,letterSpacing:2,flexShrink:0}}>LIVE CHAT</div>
+                <div style={{flex:1,overflowY:"auto",padding:"0 10px",minHeight:0}}>
+                  {messages.length===0&&<div style={{color:"#222",fontSize:11,textAlign:"center",marginTop:16}}>No messages yet...</div>}
+                  {messages.map(m=>(
+                    <div key={m.id} style={{marginBottom:8,animation:"slideRight 0.2s ease"}}>
+                      <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:1}}>
+                        <span style={{fontSize:12}}>{m.avatar}</span>
+                        <span style={{color:m.color,fontSize:10,fontWeight:"bold"}}>{m.sender}</span>
+                        <span style={{color:"#222",fontSize:9,marginLeft:"auto"}}>{m.time}</span>
+                      </div>
+                      <div style={{color:"#aaa",fontSize:12,paddingLeft:18,lineHeight:1.4,wordBreak:"break-word"}}>{m.text}</div>
+                    </div>
+                  ))}
+                  <div ref={chatEndRef}/>
                 </div>
-              ))}
-            </div>
-            {/* Chat */}
-            <div style={{flex:1,display:"flex",flexDirection:"column",minHeight:0}}>
-              <div style={{padding:"10px 14px 6px",color:"#444",fontSize:10,letterSpacing:2}}>LIVE CHAT</div>
-              <div style={{flex:1,overflowY:"auto",padding:"0 10px",minHeight:0}}>
-                {messages.length===0&&<div style={{color:"#222",fontSize:11,textAlign:"center",marginTop:16}}>No messages yet...</div>}
+                <div style={{padding:10,borderTop:"1px solid #1e1e3a",display:"flex",gap:6,flexShrink:0}}>
+                  <input
+                    value={chatInput}
+                    onChange={e=>setChatInput(e.target.value)}
+                    onKeyDown={e=>e.key==="Enter"&&sendChat()}
+                    placeholder="Say something..."
+                    style={{flex:1,background:"#111125",border:"1px solid #2a2a4a",color:"#e0e0ff",padding:"7px 9px",borderRadius:6,fontFamily:"'Courier New',monospace",fontSize:11,outline:"none",minWidth:0}}
+                  />
+                  <button onClick={sendChat} style={{background:"#7c3aed",border:"none",color:"white",width:30,borderRadius:6,cursor:"pointer",fontSize:14,flexShrink:0}}>↑</button>
+                </div>
+              </div>
+            </>)}
+          </div>
+        </div>
+
+        {/* Mobile chat FAB */}
+        <button className="chat-fab" onClick={()=>setShowChat(v=>!v)}>
+          {showChat?"✕":"💬"}
+          {!showChat&&messages.length>0&&<span style={{position:"absolute",top:6,right:6,background:"#f87171",borderRadius:"50%",width:12,height:12,fontSize:8,display:"flex",alignItems:"center",justifyContent:"center"}}>{messages.length>9?"9+":messages.length}</span>}
+        </button>
+
+        {/* Mobile chat bottom sheet */}
+        {showChat&&(
+          <div className="chat-overlay" style={{display:"none"}} onClick={e=>{if(e.target===e.currentTarget)setShowChat(false)}}>
+            <div className="chat-sheet">
+              <div style={{padding:"12px 16px",borderBottom:"1px solid #1e1e3a",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                <span style={{color:"#888",fontSize:11,letterSpacing:2}}>LIVE CHAT</span>
+                <button onClick={()=>setShowChat(false)} style={{background:"none",border:"none",color:"#555",fontSize:18,cursor:"pointer"}}>✕</button>
+              </div>
+              <div style={{flex:1,overflowY:"auto",padding:"8px 12px",minHeight:0}}>
                 {messages.map(m=>(
-                  <div key={m.id} style={{marginBottom:8,animation:"slideRight 0.2s ease"}}>
-                    <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:1}}>
+                  <div key={m.id} style={{marginBottom:8}}>
+                    <div style={{display:"flex",gap:5,marginBottom:1}}>
                       <span style={{fontSize:12}}>{m.avatar}</span>
                       <span style={{color:m.color,fontSize:10,fontWeight:"bold"}}>{m.sender}</span>
-                      <span style={{color:"#222",fontSize:9,marginLeft:"auto"}}>{m.time}</span>
+                      <span style={{color:"#333",fontSize:9,marginLeft:"auto"}}>{m.time}</span>
                     </div>
-                    <div style={{color:"#aaa",fontSize:12,paddingLeft:18,lineHeight:1.4}}>{m.text}</div>
+                    <div style={{color:"#aaa",fontSize:12,paddingLeft:18,wordBreak:"break-word"}}>{m.text}</div>
                   </div>
                 ))}
                 <div ref={chatEndRef}/>
               </div>
               <div style={{padding:10,borderTop:"1px solid #1e1e3a",display:"flex",gap:6}}>
-                <input value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&sendChat()} placeholder="Say something..." style={{flex:1,background:"#111125",border:"1px solid #2a2a4a",color:"#e0e0ff",padding:"7px 9px",borderRadius:6,fontFamily:"'Courier New',monospace",fontSize:11,outline:"none"}}/>
-                <button onClick={sendChat} style={{background:"#7c3aed",border:"none",color:"white",width:30,borderRadius:6,cursor:"pointer",fontSize:14}}>↑</button>
+                <input value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&sendChat()} placeholder="Say something..." style={{flex:1,background:"#111125",border:"1px solid #2a2a4a",color:"#e0e0ff",padding:"8px 10px",borderRadius:6,fontFamily:"'Courier New',monospace",fontSize:12,outline:"none"}}/>
+                <button onClick={sendChat} style={{background:"#7c3aed",border:"none",color:"white",width:36,borderRadius:6,cursor:"pointer",fontSize:16}}>↑</button>
               </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
     );
   }
